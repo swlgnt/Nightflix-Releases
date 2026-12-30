@@ -1,0 +1,41 @@
+name: Publish IPA Release from Staging Branch
+
+on:
+  push:
+    branches:
+      - "staging/**"
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout staging branch
+        uses: actions/checkout@v4
+
+      - name: Publish GitHub Release with IPA
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          TAG_NAME="${REF_NAME#staging/}"
+          IPA_PATH="$(ls staged/*.ipa | head -n 1)"
+          IPA_NAME="$(basename "$IPA_PATH")"
+          NOTES="$(cat staged/NOTES.md)"
+
+          if gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            gh release upload "$TAG_NAME" "$IPA_PATH" --clobber
+            gh release edit "$TAG_NAME" --title "Nightflix ${TAG_NAME}" --notes "$NOTES" --latest
+          else
+            gh release create "$TAG_NAME" "$IPA_PATH" \
+              --target main \
+              --title "Nightflix ${TAG_NAME}" \
+              --notes "$NOTES" \
+              --latest
+          fi
+
+          git push origin --delete "$REF_NAME" || true
